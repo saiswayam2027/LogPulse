@@ -1,0 +1,13 @@
+pandas
+duckdb
+pyarrow
+pyyaml
+drain3
+scikit-learn
+langgraph
+langchain-google-genai
+python-dotenv
+pydantic
+streamlit
+plotly
+pytest
