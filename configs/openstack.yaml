@@ -1,0 +1,74 @@
+# OpenStack (Loghub) - nova-api / nova-compute / nova-scheduler
+# Raw line: <source-file> <date> <time.ms> <pid> <LEVEL> <component> [<message>]
+dataset: openstack
+
+input:
+  dir: data/raw/openstack
+  glob: "openstack_*.log"              # full dataset (preferred when present)
+  structured_csv: "*_structured.csv"   # Loghub 2k sample; used only if no raw logs match
+  encoding: utf-8
+
+# Named groups: source, ts, pid, level, component, message (message may be empty)
+line_regex: '^(?P<source>\S+) (?P<ts>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) (?P<pid>\d+) (?P<level>[A-Za-z]+) (?P<component>\S+)(?: (?P<message>.*))?$'
+ts_format: "%Y-%m-%d %H:%M:%S.%f"
+
+# Structured CSV column mapping (Loghub format)
+structured:
+  date: Date
+  time: Time
+  logrecord: Logrecord
+  level: Level
+  component: Component
+  host: ADDR
+  template_id: EventId
+  template: EventTemplate
+  message: Content
+
+# service is derived from the source file name / Logrecord
+service:
+  regex: '^(nova-[a-z]+)'
+
+# Extractions run on the message; first matching regex wins (group 1).
+extract:
+  host:
+    regex: ['\b(\d{1,3}(?:\.\d{1,3}){3})\b']          # client address (Loghub ADDR)
+  latency_ms:
+    regex: ['\btime: (\d+(?:\.\d+)?)']
+    scale: 1000                                       # seconds -> ms
+  status:
+    regex: ['\bstatus: (\d{3})\b']
+  instance_id:
+    regex:
+      - '\[instance: ([0-9a-fA-F-]{36})\]'
+      - '/servers/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})'   # API URL fallback
+  step:                                               # "Took X seconds to <step>."
+    regex: '\bTook (\d+(?:\.\d+)?) seconds to (.+?)\.?\s*$'   # group 1 = seconds, group 2 = name
+  request_id:
+    regex: ['(req-[0-9a-fA-F-]{36})']
+
+levels:
+  WARN: WARNING
+  FATAL: CRITICAL
+  TRACE: DEBUG
+
+# Drain3 template mining (raw mode). `strip` is removed from the text before mining only.
+drain:
+  sim_th: 0.4
+  depth: 4
+  strip: '^\[req-[^\]]*\]\s*'
+  masks:                       # applied in order
+    - {name: UUID, regex: '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'}
+    - {name: HEX,  regex: '\b[0-9a-fA-F]{32}\b'}
+    - {name: IP,   regex: '\b\d{1,3}(?:\.\d{1,3}){3}\b'}
+    - {name: PATH, regex: '(?<![\w<])/[\w.\-/]+'}
+    - {name: NUM,  regex: '(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])'}
+
+labels:
+  adapter: instance_list         # see ingest/labels.py
+  file: data/raw/openstack/anomaly_labels.txt
+
+output:
+  parquet: data/logs.parquet
+  duckdb: data/logpulse.duckdb
+  rejects: data/rejects.txt
+  max_reject_rate: 0.05

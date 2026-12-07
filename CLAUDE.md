@@ -30,7 +30,9 @@ Bosch BGSW hackathon project. A multi-agent AI system that analyses historical a
 
 ## Common schema (`logs` table)
 
-`ts, dataset, service, host, level, component, template_id, template, message, latency_ms, status, instance_id, request_id, is_anomalous`
+`ts, dataset, service, host, level, component, template_id, template, message, latency_ms, status, instance_id, request_id, step_seconds, step_name, is_anomalous`
+
+`step_seconds`/`step_name` hold per-step durations from lines like "Took X seconds to <step>" (distinct from request `latency_ms`).
 
 Fields a dataset lacks are NULL. `is_anomalous` holds ground-truth labels where a dataset provides them (set by label adapters) and is never used for detection.
 
